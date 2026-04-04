@@ -10,8 +10,36 @@ spring:
         webflux:
           discovery:
             locator:
-              enabled: true
+              enabled: false
               lower-case-service-id: true
+          routes:
+            - id: booking-service-route
+              uri: http://localhost:8081
+              predicates:
+                - Path=/booking-service/**
+              filters:
+                - name: Retry
+                  args:
+                    retries: 3
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, INTERNAL_SERVER_ERROR
+                    methods: GET, POST
+                    backoff:
+                      firstBackoff: 100ms
+                      maxBackOff: 1000ms
+                      factor: 2
+                      basedOnPreviousValue: true
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: bookingServiceCircuitBreaker
+                    fallbackUri: forward:/fallback/booking
+                - StripPrefix=1
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 1  # Ile nowych "żetonów" wpada do wiaderka co sekundę (odnowienie)
+                    redis-rate-limiter.burstCapacity: 2  # Maksymalna pojemność wiaderka (pozwala na mały skok, np. 2 szybkie requesty na raz)
+                    redis-rate-limiter.requestedTokens: 1 # Ile żetonów kosztuje jedno żądanie
+                    key-resolver: "#{@ipKeyResolver}" # Wskazanie na naszego Beana z Javy (małpa @ oznacza odwołanie do Springa)
 
 eureka:
   client:
